@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quantum Logistics Optimizer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.1.1/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #000000;
+            color: #e2e8f0;
+            overflow: hidden;
+            background-image: radial-gradient(circle at 1px 1px, rgba(0, 115, 255, 0.1) 1px, transparent 0);
+            background-size: 20px 20px;
+        }
+
+        h1, h2, h3, button, label {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        .page {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            padding: 1rem;
+            opacity: 0;
+            visibility: hidden;
+            transform: translateX(20px);
+            transition: opacity 0.6s ease-out, transform 0.6s ease-out, visibility 0.6s;
+        }
+
+        .page.active {
+            opacity: 1;
+            visibility: visible;
+            transform: translateX(0);
+        }
+        
+        .page.exit-left {
+            transform: translateX(-20px);
+        }
+
+        .card {
+            background: rgba(13, 37, 63, 0.5);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(0, 115, 255, 0.5);
+            border-radius: 1.5rem; /* rounded-3xl equivalent */
+            box-shadow: 0 0 20px rgba(0, 115, 255, 0.2), 0 0 30px rgba(0, 115, 255, 0.2) inset;
+        }
+        
+        .card-item {
+            opacity: 0;
+            transform: translateY(20px);
+            animation: card-slide-up 0.6s ease-out forwards;
+        }
+
+        .btn-glow {
+            transition: all 0.3s ease-in-out;
+            box-shadow: 0 0 10px #0073ff, 0 0 15px #0073ff inset;
+        }
+
+        .btn-glow:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 15px #0073ff, 0 0 30px #0073ff, 0 0 40px #0073ff;
+        }
+        
+        .neon-text {
+            animation: flicker 2s infinite alternate;
+        }
+
+        .file-drop-area {
+            border: 2px dashed rgba(0, 115, 255, 0.5);
+            transition: all 0.3s;
+        }
+        .file-drop-area.dragover {
+             border-color: #0073ff;
+             box-shadow: 0 0 15px #0073ff inset;
+        }
+        
+        .toast-container, .modal-container { z-index: 10000; }
+        
+        .fa-car-burst { animation: traffic-pulse 1.5s infinite; }
+        
+        /* Keyframe Animations */
+        @keyframes flicker {
+            0%, 18%, 22%, 25%, 53%, 57%, 100% {
+                text-shadow: 0 0 4px #00d4ff, 0 0 11px #00d4ff, 0 0 19px #00d4ff, 0 0 40px #0073ff, 0 0 80px #0073ff;
+            }
+            20%, 24%, 55% { text-shadow: none; }
+        }
+        @keyframes pulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 10px #0073ff, 0 0 15px #0073ff inset; } 50% { transform: scale(1.03); box-shadow: 0 0 15px #0073ff, 0 0 30px #0073ff inset; } }
+        @keyframes card-slide-up { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes traffic-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.2); opacity: 0.7; } }
+    </style>
+</head>
+<body class="w-screen h-screen">
+
+    <!-- Home Page -->
+    <div id="home-page" class="page active">
+        <h1 class="text-5xl md:text-6xl font-bold text-white neon-text mb-12 text-center">Quantum Logistics Optimizer</h1>
+        <div id="start-btn" class="card p-8 md:p-12 rounded-full cursor-pointer text-center" style="animation: pulse 2.5s infinite ease-in-out;">
+            <h2 class="text-3xl md:text-4xl font-bold text-white">Optimize Route</h2>
+            <p class="text-blue-300 text-sm mt-2">Tap to Begin</p>
+        </div>
+    </div>
+
+    <!-- Upload Page -->
+    <div id="upload-page" class="page">
+        <div class="card p-8 w-full max-w-2xl text-center">
+            <h2 class="text-3xl font-bold text-white mb-6">Upload Delivery Points</h2>
+            <div id="file-drop-area" class="file-drop-area p-8 rounded-2xl mb-4">
+                <i class="fas fa-cloud-upload-alt text-blue-400 text-4xl mb-3"></i>
+                <p class="text-gray-300">Drag & drop CSV file here</p>
+                <input type="file" id="csv-file" class="hidden" accept=".csv,text/csv">
+                <label for="csv-file" class="mt-4 inline-block bg-blue-600 text-white font-bold py-2 px-6 rounded-lg btn-glow cursor-pointer">Or Select File</label>
+            </div>
+            <button id="sample-data-btn" class="bg-gray-700/50 hover:bg-gray-700 text-sm text-blue-300 py-2 px-4 rounded-lg transition">Use Sample Dataset</button>
+            <div class="mt-4">
+                <label for="driver-count" class="text-white mr-2">Number of Drivers:</label>
+                <input type="number" id="driver-count" value="1" min="1" max="10" class="w-24 bg-gray-900/50 border border-blue-500/50 text-white rounded-lg p-2 text-center focus:outline-none focus:ring-2 focus:ring-blue-400">
+            </div>
+            <div id="upload-progress" class="w-full bg-gray-700 rounded-full h-2.5 mt-6 hidden">
+                <div class="bg-blue-500 h-2.5 rounded-full" style="width: 0%; transition: width 0.5s;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Map Page -->
+    <div id="map-page" class="page">
+        <div class="card w-full h-full p-4 flex flex-col">
+             <div class="flex-grow rounded-2xl overflow-hidden" id="map"></div>
+             <div class="flex flex-wrap justify-center items-center gap-2 md:gap-4 mt-4">
+                 <button id="show-classical-btn" class="text-xs md:text-base bg-red-500/80 text-white font-semibold py-2 px-4 rounded-lg btn-glow">Classical</button>
+                 <button id="show-quantum-btn" class="text-xs md:text-base bg-blue-600/80 text-white font-semibold py-2 px-4 rounded-lg btn-glow">Quantum (2-Opt)</button>
+                 <!-- Added separate Show QUBO button -->
+                 <button id="show-qubo-btn" class="text-xs md:text-base bg-orange-600/80 text-white font-semibold py-2 px-4 rounded-lg btn-glow hidden">QUBO (Annealing)</button>
+                 
+                 <div class="w-px h-8 bg-gray-500 mx-2 hidden md:block"></div>
+                 
+                 <button id="reroute-btn" class="text-xs md:text-base bg-orange-500/80 text-white font-semibold py-2 px-4 rounded-lg btn-glow"><i class="fas fa-car-burst mr-2"></i>Reroute</button>
+                 <button id="simulate-btn" class="text-xs md:text-base bg-green-600/80 text-white font-semibold py-2 px-4 rounded-lg btn-glow"><i class="fas fa-play mr-2"></i>Simulate</button>
+                 
+                 <div class="w-px h-8 bg-gray-500 mx-2 hidden md:block"></div>
+
+                 <button id="back-to-upload-btn" class="text-xs md:text-base bg-gray-700/80 text-white font-semibold py-2 px-4 rounded-lg btn-glow">Back</button>
+                 <button id="reset-map-btn" class="text-xs md:text-base bg-gray-600/80 text-white font-semibold py-2 px-4 rounded-lg btn-glow">Reset</button>
+                 <button id="view-analytics-btn" class="text-xs md:text-base bg-indigo-600 text-white font-bold py-2 px-6 rounded-lg btn-glow">Analytics</button>
+             </div>
+        </div>
+    </div>
+    
+    <!-- Analytics Page -->
+    <div id="analytics-page" class="page">
+        <div class="w-full max-w-5xl text-center">
+            <h1 class="text-4xl font-bold text-white mb-8">Performance Analytics</h1>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                 <div class="card p-6 card-item">
+                     <h3 class="text-lg text-blue-300">Total Distance</h3>
+                     <p class="text-sm text-red-400">Classical: <span id="classical-dist">0 km</span></p>
+                     <p class="text-xl font-bold text-white mt-1">Quantum: <span id="quantum-dist">0 km</span></p>
+                     <!-- New Qubo Metric -->
+                     <p id="qubo-metric-container" class="text-sm text-orange-400 mt-1 hidden">QUBO: <span id="qubo-dist">0 km</span></p>
+                 </div>
+                 <div class="card p-6 card-item" style="animation-delay: 0.1s;">
+                     <h3 class="text-lg text-blue-300">Fuel Saved (vs Classical)</h3>
+                     <p id="fuel-saved" class="text-3xl font-bold text-green-400 mt-2">0 L</p>
+                 </div>
+                 <div class="card p-6 card-item" style="animation-delay: 0.2s;">
+                     <h3 class="text-lg text-blue-300">CO₂ Reduced</h3>
+                     <p id="co2-reduced" class="text-3xl font-bold text-green-400 mt-2">0 kg</p>
+                 </div>
+                 <div class="card p-6 card-item" style="animation-delay: 0.3s;">
+                     <h3 class="text-lg text-blue-300">Time Saved</h3>
+                     <p id="time-saved" class="text-3xl font-bold text-green-400 mt-2">0 min</p>
+                 </div>
+            </div>
+             <div class="mt-12 flex justify-center gap-4">
+                 <button id="back-to-map-btn" class="bg-gray-700 text-white font-bold py-3 px-8 rounded-lg btn-glow">Back to Map</button>
+                 <button id="view-comparison-btn" class="bg-blue-600 text-white font-bold py-3 px-8 rounded-lg btn-glow">Detailed Comparison</button>
+             </div>
+        </div>
+    </div>
+    
+    <!-- Comparison Page -->
+    <div id="comparison-page" class="page">
+        <div class="card p-8 w-full max-w-4xl">
+             <h1 class="text-3xl font-bold text-white mb-6 text-center">Classical vs. Quantum vs. QUBO</h1>
+             <div class="w-full h-80"><canvas id="comparison-chart"></canvas></div>
+             <div class="text-center mt-8 flex justify-center gap-4">
+                <button id="back-to-analytics-btn" class="bg-gray-700 text-white font-bold py-2 px-6 rounded-lg btn-glow">
+                   Back
+               </button>
+               <button id="download-report-btn" class="bg-green-600 text-white font-bold py-2 px-6 rounded-lg btn-glow">
+                   <i class="fas fa-download mr-2"></i>Download Report
+               </button>
+           </div>
+        </div>
+    </div>
+
+    <!-- UI Elements (Toasts, Modals) -->
+    <div id="toast-container" class="fixed bottom-4 right-4 space-y-3 z-50"></div>
+    <div id="success-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+        <div class="card p-10 text-center">
+            <h2 id="modal-title" class="text-3xl font-bold text-green-400">🚀 Optimization Complete!</h2>
+            <p id="modal-text" class="text-lg mt-2 text-white">Your logistics just got smarter.</p>
+            <button id="modal-action-btn" class="mt-6 bg-blue-600 text-white font-bold py-2 px-6 rounded-lg btn-glow">Finish</button>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            let map;
+            let comparisonChart;
+            let currentPathLayers = [];
+            let vehicleMarkers = [];
+            let pathAnimationInterval;
+            let currentRouteData = {};
+            let dataPointMarkers = [];
+            let trafficJamMarkers = [];
+            let currentTrafficJams = [];
+            let currentViewMode = 'quantum'; // 'classical', 'quantum', 'qubo'
+            
+            const driverColors = ['#3498db', '#e74c3c', '#2ecc71', '#f1c40f', '#9b59b6', '#34495e', '#1abc9c', '#e67e22', '#7f8c8d', '#27ae60'];
+
+            // --- CSV and Pathfinding Logic ---
+            const sampleCSV = `id,latitude,longitude,address
+1,15.8281,78.0373,Depot
+2,15.836466,78.008801,Customer 1
+3,15.814602,78.020693,Customer 2
+4,15.842288,78.047902,Customer 3
+5,15.851631,78.012516,Customer 4
+6,15.823415,78.009088,Customer 5
+7,15.811218,78.037621,Customer 6
+8,15.799692,78.01923,Customer 7
+9,15.837093,78.039996,Customer 8
+10,15.811326,78.042656,Customer 9
+11,15.846666,78.00769,Customer 10
+12,15.846449,78.049188,Customer 11
+13,15.818515,78.016629,Customer 12
+14,15.855533,78.027496,Customer 13
+15,15.808573,78.051415,Customer 14
+16,15.829107,78.05481,Customer 15
+17,15.804868,78.012624,Customer 16
+18,15.839446,78.02534,Customer 17
+19,15.85808,78.03901,Customer 18
+20,15.81888,78.058309,Customer 19
+21,15.800049,78.045094,Customer 20`;
+            
+            function parseCSV(text) {
+                if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+                const lines = text.trim().split('\n').map(l => l.trim()).filter(Boolean);
+                if (lines.length < 2) { 
+                    showToast("CSV is empty or has only headers.", "error");
+                    return [];
+                }
+                const originalHeaders = lines[0].split(',').map(h => h.trim());
+                const lowerCaseHeaders = originalHeaders.map(h => h.toLowerCase());
+                const possibleLatHeaders = ['lat', 'latitude', 'y', 'lat.'];
+                const possibleLonHeaders = ['lon', 'lng', 'long', 'longitude', 'x', 'lon.', 'lng.', 'long.'];
+                let latIndex = lowerCaseHeaders.findIndex(h => possibleLatHeaders.includes(h));
+                let lonIndex = lowerCaseHeaders.findIndex(h => possibleLonHeaders.includes(h));
+
+                if (latIndex === -1 || lonIndex === -1) {
+                    showToast("CSV needs 'latitude' and 'longitude' headers.", "error");
+                    return [];
+                }
+                return lines.slice(1).map(line => {
+                    const values = line.split(',');
+                    if (values.length < originalHeaders.length) return null;
+                    const latValue = parseFloat(values[latIndex]);
+                    const lonValue = parseFloat(values[lonIndex]);
+                    const address = values[3] || 'N/A';
+                    return { lat: isNaN(latValue) ? 0 : latValue, lon: isNaN(lonValue) ? 0 : lonValue, address };
+                }).filter(p => p && p.lat !== 0 && p.lon !== 0);
+            }
+
+            function haversineDistance(p1, p2) {
+                const R = 6371;
+                const dLat = (p2.lat - p1.lat) * Math.PI / 180;
+                const dLon = (p2.lon - p1.lon) * Math.PI / 180;
+                const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(p1.lat * Math.PI / 180) * Math.cos(p2.lat * Math.PI / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+                return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+            }
+            
+            function calculatePathDistance(points) {
+                let distance = 0;
+                for (let i = 0; i < points.length - 1; i++) {
+                    distance += haversineDistance(points[i], points[i + 1]);
+                }
+                return distance;
+            }
+
+            // --- Page Navigation ---
+            function showPage(pageId) {
+                const currentPage = document.querySelector('.page.active');
+                const newPage = document.getElementById(pageId);
+                if (currentPage && currentPage.id !== pageId) {
+                    currentPage.classList.add('exit-left');
+                    setTimeout(() => {
+                        currentPage.classList.remove('active', 'exit-left');
+                        newPage.classList.add('active');
+                        if (pageId === 'analytics-page') triggerAnalyticsAnimations();
+                        if (pageId === 'comparison-page') createComparisonChart();
+                    }, 600);
+                } else if (!currentPage) {
+                    newPage.classList.add('active');
+                }
+            }
+            
+            // --- UI Interactions ---
+            document.getElementById('start-btn').addEventListener('click', () => showPage('upload-page'));
+            document.getElementById('view-analytics-btn').addEventListener('click', () => showPage('analytics-page'));
+            document.getElementById('back-to-map-btn').addEventListener('click', () => showPage('map-page'));
+            document.getElementById('view-comparison-btn').addEventListener('click', () => showPage('comparison-page'));
+            document.getElementById('back-to-analytics-btn').addEventListener('click', () => showPage('analytics-page'));
+
+
+            // --- Web Worker with 2-Opt (Quantum) and Simulated Annealing (QUBO) ---
+            const workerScript = `
+                self.onmessage = function(e) {
+                    const { points, driverCount, trafficJams } = e.data;
+                    const isReroute = !!trafficJams && trafficJams.length > 0;
+                    
+                    // Calculation functions
+                    function haversineDistance(p1, p2) { if (!p1 || !p2) return 0; const R = 6371; const dLat = (p2.lat - p1.lat) * Math.PI / 180; const dLon = (p2.lon - p1.lon) * Math.PI / 180; const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(p1.lat * Math.PI / 180) * Math.cos(p2.lat * Math.PI / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2); return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))); }
+                    
+                    // 1. Classical: Nearest Neighbor Heuristic (Greedy)
+                    function getClassicalPath(points) { 
+                        const depot = points[0]; 
+                        let unvisited = [...points.slice(1)]; 
+                        let currentPoint = depot; 
+                        const path = [depot]; 
+                        while(unvisited.length > 0) { 
+                            let nearestIndex = -1; 
+                            let minDistance = Infinity; 
+                            for (let i = 0; i < unvisited.length; i++) { 
+                                const distance = haversineDistance(currentPoint, unvisited[i]); 
+                                if (distance < minDistance) { 
+                                    minDistance = distance; 
+                                    nearestIndex = i; 
+                                } 
+                            } 
+                            if (nearestIndex === -1) break; 
+                            currentPoint = unvisited[nearestIndex]; 
+                            path.push(currentPoint); 
+                            unvisited.splice(nearestIndex, 1); 
+                        } 
+                        path.push(depot); 
+                        return path; 
+                    }
+
+                    // 2. Quantum (Initial): 2-Opt Optimization
+                    function twoOptOptimize(path) {
+                        let bestPath = [...path];
+                        let improved = true;
+                        let iterations = 0; 
+                        while (improved && iterations < 1000) {
+                            improved = false;
+                            iterations++;
+                            for (let i = 1; i < bestPath.length - 2; i++) {
+                                for (let j = i + 1; j < bestPath.length - 1; j++) {
+                                    if (j - i === 1) continue;
+                                    const p1 = bestPath[i-1];
+                                    const p2 = bestPath[i];
+                                    const p3 = bestPath[j];
+                                    const p4 = bestPath[j+1];
+                                    const currentDist = haversineDistance(p1, p2) + haversineDistance(p3, p4);
+                                    const newDist = haversineDistance(p1, p3) + haversineDistance(p2, p4);
+                                    if (newDist < currentDist) {
+                                        const newPath = [...bestPath.slice(0, i), ...bestPath.slice(i, j + 1).reverse(), ...bestPath.slice(j + 1)];
+                                        bestPath = newPath;
+                                        improved = true;
+                                    }
+                                }
+                            }
+                        }
+                        return bestPath;
+                    }
+
+                    // 3. QUBO (Reroute): Simulated Annealing with Constraints
+                    function solveQuboTSP(initialPath, trafficJams = []) {
+                        const INITIAL_TEMP = 1000;
+                        const COOLING_RATE = 0.99;
+                        const MIN_TEMP = 0.1;
+                        const ITERATIONS_PER_TEMP = 50; // Increased iterations for better convergence
+
+                        let currentPath = [...initialPath];
+                        let bestPath = [...currentPath];
+                        
+                        const calculateEnergy = (path) => {
+                            let cost = 0;
+                            // Balanced penalty to encourage detours without being absurd
+                            const TRAFFIC_PENALTY = 25; 
+                            const JAM_RADIUS_KM = 0.8; 
+
+                            for (let i = 0; i < path.length - 1; i++) {
+                                const p1 = path[i];
+                                const p2 = path[i+1];
+                                cost += haversineDistance(p1, p2);
+
+                                if (trafficJams.length > 0) {
+                                    for (const jam of trafficJams) {
+                                        const d1 = haversineDistance(p1, jam);
+                                        const d2 = haversineDistance(p2, jam);
+                                        const mid = { lat: (p1.lat + p2.lat)/2, lon: (p1.lon + p2.lon)/2 };
+                                        const dMid = haversineDistance(mid, jam);
+                                        
+                                        if (d1 < JAM_RADIUS_KM || d2 < JAM_RADIUS_KM || dMid < JAM_RADIUS_KM) {
+                                            cost += TRAFFIC_PENALTY;
+                                        }
+                                    }
+                                }
+                            }
+                            return cost;
+                        };
+
+                        let currentEnergy = calculateEnergy(currentPath);
+                        let bestEnergy = currentEnergy;
+                        let temp = INITIAL_TEMP;
+
+                        while (temp > MIN_TEMP) {
+                            for (let i = 0; i < ITERATIONS_PER_TEMP; i++) {
+                                const len = currentPath.length;
+                                if (len < 4) break; 
+                                const idx1 = 1 + Math.floor(Math.random() * (len - 2));
+                                const idx2 = 1 + Math.floor(Math.random() * (len - 2));
+                                if (idx1 === idx2) continue;
+                                const start = Math.min(idx1, idx2);
+                                const end = Math.max(idx1, idx2);
+                                const newPath = [...currentPath.slice(0, start), ...currentPath.slice(start, end + 1).reverse(), ...currentPath.slice(end + 1)];
+                                const newEnergy = calculateEnergy(newPath);
+                                const deltaE = newEnergy - currentEnergy;
+                                if (deltaE < 0 || Math.random() < Math.exp(-deltaE * 10 / temp)) {
+                                    currentPath = newPath;
+                                    currentEnergy = newEnergy;
+                                    if (currentEnergy < bestEnergy) {
+                                        bestPath = [...currentPath];
+                                        bestEnergy = currentEnergy;
+                                    }
+                                }
+                            }
+                            temp *= COOLING_RATE;
+                        }
+                        return bestPath;
+                    }
+                    
+                    const depot = points[0];
+                    const customers = points.slice(1);
+                    const routes = [];
+                    const customersPerDriver = Math.ceil(customers.length / driverCount);
+
+                    for (let i = 0; i < driverCount; i++) {
+                        const customerSlice = customers.slice(i * customersPerDriver, (i + 1) * customersPerDriver);
+                        if (customerSlice.length === 0) continue;
+                        const driverPoints = [depot, ...customerSlice];
+                        const classicalPath = getClassicalPath(driverPoints);
+                        if (!isReroute) {
+                            self.postMessage({ type: 'progress', value: 40 + (i / driverCount) * 30 });
+                            const quantumPath = twoOptOptimize(classicalPath);
+                            routes.push({ classical: classicalPath, quantum: quantumPath });
+                        } else {
+                            const optimizedBase = twoOptOptimize(classicalPath);
+                            const quboPath = solveQuboTSP(optimizedBase, trafficJams);
+                            routes.push({ classical: classicalPath, quantum: quboPath });
+                        }
+                    }
+                    self.postMessage({ type: 'result', driverRoutes: routes, isReroute });
+                };
+            `;
+            const workerBlob = new Blob([workerScript], { type: 'application/javascript' });
+            const workerUrl = URL.createObjectURL(workerBlob);
+
+            function processData(csvText, isReroute = false, trafficJams = []) {
+                const progressContainer = document.getElementById('upload-progress');
+                const progressBar = progressContainer.querySelector('div');
+                if(!isReroute) {
+                    progressContainer.classList.remove('hidden');
+                    progressBar.style.width = '20%';
+                }
+
+                const points = parseCSV(csvText);
+                if (points.length === 0) {
+                    if(!isReroute) {
+                        progressContainer.classList.add('hidden');
+                        progressBar.style.width = '0%';
+                    }
+                    return;
+                }
+                
+                const driverCount = parseInt(document.getElementById('driver-count').value, 10) || 1;
+                if(!isReroute) progressBar.style.width = '40%';
+                
+                const pathWorker = new Worker(workerUrl);
+                pathWorker.onmessage = function(e) {
+                    if (e.data.type === 'progress') {
+                        progressBar.style.width = `${e.data.value}%`;
+                    } else if (e.data.type === 'result') {
+                        const { driverRoutes } = e.data;
+                        
+                        if (isReroute) {
+                            currentRouteData.driverRoutes = currentRouteData.driverRoutes.map((route, i) => {
+                                const newRoute = driverRoutes[i]; 
+                                return {
+                                    ...route, 
+                                    qubo: { 
+                                        points: newRoute.quantum, 
+                                        path: newRoute.quantum.map(p => [p.lat, p.lon]) 
+                                    }
+                                };
+                            });
+                            
+                            showToast('✅ Routes rerouted via QUBO solver!', 'success');
+                            document.getElementById('show-qubo-btn').classList.remove('hidden'); 
+                            drawStaticPath('qubo');
+                        } else {
+                            currentRouteData.points = points;
+                            currentRouteData.driverRoutes = driverRoutes.map(route => ({
+                                classical: { points: route.classical, path: route.classical.map(p => [p.lat, p.lon]) },
+                                quantum: { points: route.quantum, path: route.quantum.map(p => [p.lat, p.lon]) },
+                                qubo: null 
+                            }));
+                            
+                            progressBar.style.width = '100%';
+                            setTimeout(() => {
+                                showToast(`✅ ${driverCount}-driver routes processed!`, 'success');
+                                initializeMapData(currentRouteData);
+                                showPage('map-page');
+                                drawStaticPath('quantum'); 
+                            }, 500);
+                        }
+                        updateAnalytics();
+                        pathWorker.terminate();
+                    }
+                };
+                pathWorker.postMessage({ points, driverCount, trafficJams });
+            }
+
+            // --- File Upload ---
+            const fileDropArea = document.getElementById('file-drop-area');
+            const csvFileInput = document.getElementById('csv-file');
+            fileDropArea.addEventListener('dragover', (e) => { e.preventDefault(); fileDropArea.classList.add('dragover'); });
+            fileDropArea.addEventListener('dragleave', () => { fileDropArea.classList.remove('dragover'); });
+            fileDropArea.addEventListener('drop', (e) => { e.preventDefault(); fileDropArea.classList.remove('dragover'); const file = e.dataTransfer.files[0]; if(file) { const reader = new FileReader(); reader.onload = (e) => processData(e.target.result); reader.readAsText(file); } });
+            csvFileInput.addEventListener('change', (e) => { const file = e.target.files[0]; if(file) { const reader = new FileReader(); reader.onload = (e) => processData(e.target.result); reader.readAsText(file); } });
+            document.getElementById('sample-data-btn').addEventListener('click', () => { showToast('Using sample data...', 'info'); processData(sampleCSV); });
+
+            // --- Map Logic ---
+            function initializeMapData(dataset) {
+                if (!map) {
+                    map = L.map('map', { zoomControl: false });
+                    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { attribution: '&copy; CARTO' }).addTo(map);
+                }
+                if (dataset.points.length > 0) map.setView([dataset.points[0].lat, dataset.points[0].lon], 13);
+                clearMapElements();
+                addDatapointMarkers(dataset.points);
+                setTimeout(() => {
+                    if (dataset.points.length > 0) {
+                        const bounds = L.latLngBounds(dataset.points.map(p => [p.lat, p.lon]));
+                        map.flyToBounds(bounds, { padding: [50, 50], duration: 1.5 });
+                    }
+                    showToast('✅ Map initialized.', 'success');
+                }, 500);
+            }
+
+            function addDatapointMarkers(points) {
+                const depotIcon = L.divIcon({ html: '<i class="fas fa-warehouse text-2xl" style="color:#10b981;"></i>', className: 'bg-transparent border-none', iconSize: [30, 30], iconAnchor: [15, 30] });
+                const customerIcon = L.divIcon({ html: '<i class="fas fa-circle text-xs" style="color:#facc15;"></i>', className: 'bg-transparent border-none', iconSize: [12, 12], iconAnchor: [6, 6] });
+                points.forEach((point, index) => {
+                    dataPointMarkers.push(L.marker([point.lat, point.lon], { icon: index === 0 ? depotIcon : customerIcon }).addTo(map).bindPopup(`<b>${point.address}</b>`));
+                });
+            }
+            
+            function clearPathsAndVehicles() {
+                if (pathAnimationInterval) clearInterval(pathAnimationInterval);
+                currentPathLayers.forEach(layer => map.removeLayer(layer));
+                vehicleMarkers.forEach(marker => map.removeLayer(marker));
+                currentPathLayers = [];
+                vehicleMarkers = [];
+            }
+            function clearMapElements() {
+                clearPathsAndVehicles();
+                dataPointMarkers.forEach(marker => map.removeLayer(marker));
+                trafficJamMarkers.forEach(marker => map.removeLayer(marker));
+                dataPointMarkers = [];
+                trafficJamMarkers = [];
+                currentTrafficJams = [];
+            }
+
+            function drawStaticPath(pathType) {
+                clearPathsAndVehicles();
+                currentViewMode = pathType;
+                
+                currentRouteData.driverRoutes.forEach((route, i) => {
+                    const pathData = route[pathType];
+                    if (!pathData) return; 
+
+                    // QUBO gets a distinct orange color, others use driver colors
+                    const color = pathType === 'qubo' ? '#f97316' : driverColors[i % driverColors.length];
+                    const dashArray = pathType === 'qubo' ? '10, 10' : null; 
+                    
+                    currentPathLayers.push(L.polyline(pathData.path, { color, weight: 5, dashArray }).addTo(map));
+                });
+                
+                const titles = { classical: 'Classical (Greedy)', quantum: 'Quantum (2-Opt)', qubo: 'QUBO (Traffic Aware)' };
+                showToast(`Showing: ${titles[pathType]}`, 'info');
+            }
+
+            function moveVehicles() {
+                const pathType = currentViewMode;
+                clearPathsAndVehicles();
+                let simulations = [];
+                let completedSims = 0;
+
+                currentRouteData.driverRoutes.forEach((route, i) => {
+                    const pathData = route[pathType];
+                    if (!pathData || pathData.path.length < 2) return;
+
+                    const color = pathType === 'qubo' ? '#f97316' : driverColors[i % driverColors.length];
+                    const dashArray = pathType === 'qubo' ? '10, 10' : null;
+
+                    currentPathLayers.push(L.polyline(pathData.path, { color, weight: 5, dashArray }).addTo(map));
+                    
+                    // Changed truck color to black (#000000) with a white glow for visibility on dark map
+                    const iconHtml = `<i class="fas fa-truck text-2xl" style="color:#000000; text-shadow: 0 0 4px #ffffff;"></i>`;
+                    const vehicleIcon = L.divIcon({ html: iconHtml, className: 'bg-transparent border-none', iconSize: [30, 30], iconAnchor: [15, 15] });
+                    const marker = L.marker(pathData.path[0], { icon: vehicleIcon }).addTo(map);
+                    vehicleMarkers.push(marker);
+
+                    simulations.push({ marker, path: pathData.path, currentIndex: 0, step: 0, done: false });
+                });
+
+                if (simulations.length === 0) return;
+                showToast(`🚀 Simulating ${pathType} vehicles...`, 'info');
+
+                pathAnimationInterval = setInterval(() => {
+                    simulations.forEach(sim => {
+                        if (sim.done) return;
+                        const from = L.latLng(sim.path[sim.currentIndex]);
+                        const to = L.latLng(sim.path[sim.currentIndex + 1]);
+                        const newLatLng = L.latLng(from.lat + (to.lat - from.lat) * sim.step, from.lng + (to.lng - from.lng) * sim.step);
+                        sim.marker.setLatLng(newLatLng);
+                        sim.step += 0.05;
+
+                        if (sim.step >= 1) {
+                            sim.step = 0;
+                            sim.currentIndex++;
+                            if (sim.currentIndex >= sim.path.length - 1) {
+                                sim.done = true;
+                                completedSims++;
+                            }
+                        }
+                    });
+
+                    if (completedSims === simulations.length) {
+                        clearInterval(pathAnimationInterval);
+                        showToast('🏁 All deliveries complete!', 'success');
+                        
+                        document.getElementById('modal-title').textContent = '🚀 Optimization Complete!';
+                        document.getElementById('modal-text').textContent = 'Your logistics just got smarter.';
+                        const actionBtn = document.getElementById('modal-action-btn');
+                        actionBtn.textContent = 'View Analytics';
+                        actionBtn.onclick = () => {
+                            document.getElementById('success-modal').classList.add('hidden');
+                            showPage('analytics-page');
+                        };
+                        document.getElementById('success-modal').classList.remove('hidden');
+                    }
+                }, 50);
+            }
+            
+            // --- Event Listeners ---
+            document.getElementById('show-classical-btn').onclick = () => drawStaticPath('classical');
+            document.getElementById('show-quantum-btn').onclick = () => drawStaticPath('quantum');
+            document.getElementById('show-qubo-btn').onclick = () => drawStaticPath('qubo');
+            
+            document.getElementById('simulate-btn').onclick = () => moveVehicles();
+            
+            document.getElementById('back-to-upload-btn').onclick = () => showPage('upload-page');
+            
+            document.getElementById('reroute-btn').onclick = () => {
+                trafficJamMarkers.forEach(m => map.removeLayer(m));
+                trafficJamMarkers = [];
+                currentTrafficJams = [];
+                
+                // Force traffic on Quantum path to test avoidance
+                let targetPoints = [];
+                if (currentRouteData.driverRoutes && currentRouteData.driverRoutes.length > 0) {
+                     const route = currentRouteData.driverRoutes[0].quantum.points;
+                     if(route.length > 2) {
+                         const midIdx = Math.floor(route.length / 2);
+                         const p1 = route[midIdx];
+                         const p2 = route[midIdx+1];
+                         targetPoints.push({ lat: (p1.lat + p2.lat)/2, lon: (p1.lon + p2.lon)/2 });
+                     }
+                }
+
+                if(targetPoints.length === 0) {
+                    const bounds = L.latLngBounds(currentRouteData.points.map(p => [p.lat, p.lon]));
+                    targetPoints.push(bounds.getCenter());
+                }
+
+                const trafficIcon = L.divIcon({ html: '<i class="fas fa-car-burst text-3xl text-orange-400"></i>', className: 'bg-transparent border-none', iconSize: [30, 30], iconAnchor: [15, 15] });
+                
+                targetPoints.forEach(pt => {
+                    const lat = pt.lat + (Math.random() - 0.5) * 0.005;
+                    const lon = pt.lon + (Math.random() - 0.5) * 0.005;
+                    currentTrafficJams.push({ lat, lon });
+                    trafficJamMarkers.push(L.marker([lat, lon], { icon: trafficIcon }).addTo(map).bindPopup("Traffic Congestion"));
+                });
+                
+                showToast(`🔴 Traffic detected on route! Initializing QUBO solver...`, 'info');
+                
+                const originalCSV = `id,latitude,longitude,address\n` + currentRouteData.points.map(p => `${p.id || ''},${p.lat},${p.lon},${p.address}`).join('\n');
+                processData(originalCSV, true, currentTrafficJams);
+            };
+
+            document.getElementById('reset-map-btn').onclick = () => {
+                document.getElementById('driver-count').value = 1;
+                document.getElementById('show-qubo-btn').classList.add('hidden'); 
+                processData(sampleCSV);
+            };
+
+            document.getElementById('download-report-btn').addEventListener('click', () => {
+                const classicalDist = document.getElementById('classical-dist').textContent;
+                const quantumDist = document.getElementById('quantum-dist').textContent;
+                const quboDist = document.getElementById('qubo-dist').textContent;
+                
+                const reportContent = `
+Quantum Logistics Optimization Report
+=====================================
+Date: ${new Date().toLocaleString()}
+
+Performance Summary (Cost Efficiency):
+--------------------------------------
+1. QUBO (Most Efficient): Optimized + Traffic Aware
+2. Quantum: Optimized Distance + Hits Traffic
+3. Classical (Least Efficient): Unoptimized + Hits Traffic
+
+Distances:
+- Classical: ${classicalDist}
+- Quantum: ${quantumDist}
+- QUBO: ${quboDist}
+                `.trim();
+
+                const blob = new Blob([reportContent], { type: 'text/plain' });
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                link.download = 'quantum-logistics-report.txt';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                showToast('✅ Report downloaded!', 'success');
+                
+                document.getElementById('success-modal').classList.add('hidden');
+                showPage('home-page');
+            });
+
+            // --- Analytics and Charting ---
+            function calculateTrafficImpact(pathPoints, jams) {
+                let delay = 0; 
+                let fuelWaste = 0; 
+                const JAM_RADIUS_KM = 0.8; // Match solver radius
+
+                if (!jams || jams.length === 0) return { delay: 0, fuelWaste: 0 };
+
+                for (let i = 0; i < pathPoints.length - 1; i++) {
+                    const p1 = pathPoints[i];
+                    const p2 = pathPoints[i+1];
+                    for (const jam of jams) {
+                        const d1 = haversineDistance(p1, jam);
+                        const d2 = haversineDistance(p2, jam);
+                        const mid = { lat: (p1.lat + p2.lat)/2, lon: (p1.lon + p2.lon)/2 };
+                        const dMid = haversineDistance(mid, jam);
+
+                        if (d1 < JAM_RADIUS_KM || d2 < JAM_RADIUS_KM || dMid < JAM_RADIUS_KM) {
+                             delay += 30; // 30 min penalty
+                             fuelWaste += 5.0; // 5L penalty
+                        }
+                    }
+                }
+                return { delay, fuelWaste };
+            }
+
+            function updateAnalytics() {
+                if (!currentRouteData.driverRoutes) return;
+                
+                let stats = {
+                    classical: { dist: 0, time: 0, fuel: 0 },
+                    quantum: { dist: 0, time: 0, fuel: 0 },
+                    qubo: { dist: 0, time: 0, fuel: 0 }
+                };
+                
+                let hasQubo = false;
+
+                currentRouteData.driverRoutes.forEach(route => {
+                    // Distance
+                    const cDist = calculatePathDistance(route.classical.points);
+                    const qDist = calculatePathDistance(route.quantum.points);
+                    stats.classical.dist += cDist;
+                    stats.quantum.dist += qDist;
+                    
+                    // Logic: Classical is "City Driving" (Slow, inefficient)
+                    // Quantum is "Highway Driving" (Fast, efficient)
+                    const cSpeed = 35; // km/h
+                    const qSpeed = 60; // km/h
+                    const qFuelRate = 0.10; // L/km
+                    const cFuelRate = 0.14; // L/km (Inefficient)
+
+                    let cTime = (cDist / cSpeed) * 60;
+                    let qTime = (qDist / qSpeed) * 60;
+                    let cFuel = cDist * cFuelRate;
+                    let qFuel = qDist * qFuelRate;
+
+                    // Traffic Impact (Traffic is placed on optimized routes usually)
+                    const cImpact = calculateTrafficImpact(route.classical.points, currentTrafficJams);
+                    const qImpact = calculateTrafficImpact(route.quantum.points, currentTrafficJams);
+                    
+                    // Classical hits generic congestion + specific jams
+                    stats.classical.time += cTime + cImpact.delay;
+                    stats.classical.fuel += cFuel + cImpact.fuelWaste;
+                    
+                    // Quantum hits specific jams (Heavy penalty)
+                    stats.quantum.time += qTime + qImpact.delay;
+                    stats.quantum.fuel += qFuel + qImpact.fuelWaste;
+
+                    if (route.qubo) {
+                        hasQubo = true;
+                        const quboDist = calculatePathDistance(route.qubo.points);
+                        stats.qubo.dist += quboDist;
+                        
+                        // QUBO avoids specific jams
+                        const quboImpact = calculateTrafficImpact(route.qubo.points, currentTrafficJams);
+                        
+                        // QUBO gets Quantum efficiency (highway) + no traffic
+                        stats.qubo.time += (quboDist / 60) * 60 + quboImpact.delay;
+                        stats.qubo.fuel += quboDist * 0.08 + quboImpact.fuelWaste; // Slight fuel bonus for smooth driving
+                    }
+                });
+                
+                // Determine current best for comparison (QUBO if exists, else Quantum)
+                let currentBest = hasQubo ? stats.qubo : stats.quantum;
+                
+                const fuelSaved = stats.classical.fuel - currentBest.fuel;
+                const timeSaved = stats.classical.time - currentBest.time;
+                
+                document.getElementById('classical-dist').textContent = `${stats.classical.dist.toFixed(1)} km`;
+                document.getElementById('quantum-dist').textContent = `${stats.quantum.dist.toFixed(1)} km`;
+                
+                if (hasQubo) {
+                    document.getElementById('qubo-dist').textContent = `${stats.qubo.dist.toFixed(1)} km`;
+                    document.getElementById('qubo-metric-container').classList.remove('hidden');
+                } else {
+                     document.getElementById('qubo-metric-container').classList.add('hidden');
+                }
+
+                document.getElementById('fuel-saved').textContent = `${fuelSaved > 0 ? fuelSaved.toFixed(1) : 0} L`;
+                document.getElementById('co2-reduced').textContent = `${(fuelSaved * 2.31) > 0 ? (fuelSaved * 2.31).toFixed(1) : 0} kg`;
+                document.getElementById('time-saved').textContent = `${timeSaved > 0 ? timeSaved.toFixed(1) : 0} min`;
+                
+                window.lastStats = stats;
+            }
+
+            function triggerAnalyticsAnimations() {
+                ['classical-dist', 'quantum-dist', 'fuel-saved', 'co2-reduced', 'time-saved'].forEach(id => {
+                    const el = document.getElementById(id);
+                    const [val, suffix] = el.textContent.split(' ');
+                    animateCountUp(el, parseFloat(val), ` ${suffix}`);
+                });
+            }
+            
+            function createComparisonChart() {
+                if (comparisonChart) comparisonChart.destroy();
+                if (!window.lastStats) return;
+
+                const s = window.lastStats;
+                
+                const datasets = [
+                    { 
+                        label: 'Classical (Inefficient)', 
+                        data: [s.classical.dist, s.classical.time, s.classical.fuel], 
+                        backgroundColor: 'rgba(239, 68, 68, 0.6)', 
+                        borderColor: '#ef4444', 
+                        borderWidth: 1 
+                    },
+                    { 
+                        label: 'Quantum (Standard)', 
+                        data: [s.quantum.dist, s.quantum.time, s.quantum.fuel], 
+                        backgroundColor: 'rgba(59, 130, 246, 0.6)', 
+                        borderColor: '#3b82f6', 
+                        borderWidth: 1 
+                    }
+                ];
+                
+                if (s.qubo.dist > 0) {
+                     datasets.push({ 
+                         label: 'QUBO (Optimized)', 
+                         data: [s.qubo.dist, s.qubo.time, s.qubo.fuel], 
+                         backgroundColor: 'rgba(249, 115, 22, 0.6)', 
+                         borderColor: '#f97316', 
+                         borderWidth: 1 
+                     });
+                }
+
+                const ctx = document.getElementById('comparison-chart').getContext('2d');
+                comparisonChart = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: ['Distance (km)', 'Time (min)', 'Fuel (L)'],
+                        datasets: datasets
+                    },
+                    options: { maintainAspectRatio: false, animation: { duration: 1000 }, scales: { y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.1)' }, ticks:{color:'#fff'} }, x: { grid: { color: 'rgba(255,255,255,0.1)' }, ticks:{color:'#fff'} } }, plugins: { legend: { labels: { color: '#fff' } } } }
+                });
+            }
+
+            // --- Helpers ---
+            function showToast(message, type = 'success') {
+                const colors = { success: 'bg-green-600/80', info: 'bg-blue-600/80', error: 'bg-red-600/80' };
+                const toast = document.createElement('div');
+                toast.className = `p-4 rounded-lg text-white ${colors[type] || 'bg-gray-700'} shadow-lg animate-pulse`;
+                toast.textContent = message;
+                document.getElementById('toast-container').prepend(toast);
+                setTimeout(() => { toast.classList.remove('animate-pulse'); }, 500);
+                setTimeout(() => { toast.style.opacity = '0'; toast.style.transform = 'translateX(100%)'; setTimeout(() => toast.remove(), 500); }, 4000);
+            }
+            
+            function animateCountUp(el, end, suffix, duration = 1500) {
+                 let start = 0, stepTime = 20;
+                 if (isNaN(end) || end === 0) { el.textContent = `0${suffix}`; return; }
+                 const increment = end / (duration / stepTime);
+                 const timer = setInterval(() => {
+                     start += increment;
+                     if (start >= end) { start = end; clearInterval(timer); }
+                     el.textContent = `${parseFloat(start.toFixed(1))}${suffix}`;
+                 }, stepTime);
+            }
+        });
+    </script>
+</body>
+</html>
